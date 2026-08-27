@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 // ==========================================
@@ -24,6 +25,11 @@ enum TableStatus {
   OCCUPIED
   RESERVED
   INACTIVE
+}
+
+enum TableGroupStatus {
+  ACTIVE
+  RELEASED
 }
 
 enum SessionStatus {
@@ -49,8 +55,24 @@ enum OrderStatus {
 enum BillStatus {
   OPEN
   REQUESTED
-  SETTLED
   CLOSED
+}
+
+enum AuditEventType {
+  TABLE_GROUP_CREATED
+  TABLE_GROUP_RELEASED
+  ORDER_CREATED
+  ORDER_ACCEPTED
+  ORDER_PREPARING
+  ORDER_READY
+  ORDER_SERVED
+  ORDER_CANCELLED
+  BILL_REQUESTED
+  PAYMENT_MARKED_RECEIVED
+  SESSION_CLOSED
+  SESSION_TRANSFERRED
+  MENU_UPDATED
+  STAFF_ACTION
 }
 
 // ==========================================
@@ -63,17 +85,22 @@ model Restaurant {
   slug      String   @unique
   address   String?
   phone     String?
-  taxRate   Float    @default(0.0) // Global tax percentage (e.g., 5.0 for 5%)
+  taxRate   Decimal  @default(0.0) @db.Decimal(5, 2)
   currency  String   @default("INR")
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users          User[]
-  tables         Table[]
-  menuCategories MenuCategory[]
-  sessions       DiningSession[]
-  orders         Order[]
-  bills          Bill[]
+  users                User[]
+  tables               Table[]
+  tableGroups          TableGroup[]
+  menuCategories       MenuCategory[]
+  menuItems            MenuItem[]
+  sessions             DiningSession[]
+  diningGroups         DiningGroup[]
+  orders               Order[]
+  bills                Bill[]
+  paymentConfirmations PaymentConfirmation[]
+  auditEvents          AuditEvent[]
 }
 
 model User {
@@ -81,15 +108,18 @@ model User {
   phone        String?
   email        String?     @unique
   name         String?
+  passwordHash String?
   role         Role        @default(CUSTOMER)
   restaurantId String?
   restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   createdAt    DateTime    @default(now())
   updatedAt    DateTime    @updatedAt
 
-  groupMemberships GroupMember[]
-  orders           Order[]
-  closedBills      Bill[]        @relation("BillClosedBy")
+  groupMemberships     GroupMember[]
+  orders               Order[]
+  paymentConfirmations PaymentConfirmation[] @relation("PaymentConfirmedBy")
+  closedBills          Bill[]                @relation("BillClosedBy")
+  auditEvents          AuditEvent[]
 
   @@unique([phone, restaurantId])
 }
@@ -100,60 +130,87 @@ model Table {
   qrCodeIdentifier String      @unique @default(uuid())
   capacity         Int         @default(4)
   status           TableStatus @default(AVAILABLE)
-  restaurantId     String
-  restaurant       Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
 
-  primarySessions DiningSession[] @relation("PrimaryTable")
-  linkedSessions  DiningSession[] @relation("LinkedTables")
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  tableGroupId String?
+  tableGroup   TableGroup? @relation(fields: [tableGroupId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sessions DiningSession[]
 
   @@unique([tableNumber, restaurantId])
 }
 
-model DiningSession {
-  id           String        @id @default(uuid())
-  status       SessionStatus @default(ACTIVE)
-  restaurantId String
-  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+model TableGroup {
+  id     String           @id @default(uuid())
+  name   String
+  status TableGroupStatus @default(ACTIVE)
 
-  primaryTableId String
-  primaryTable   Table   @relation("PrimaryTable", fields: [primaryTableId], references: [id])
-  linkedTables   Table[] @relation("LinkedTables")
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  tables   Table[]
+  sessions DiningSession[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DiningSession {
+  id     String        @id @default(uuid())
+  status SessionStatus @default(ACTIVE)
+
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  tableId String?
+  table   Table?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
+
+  tableGroupId String?
+  tableGroup   TableGroup? @relation(fields: [tableGroupId], references: [id], onDelete: SetNull)
 
   startTime DateTime  @default(now())
   endTime   DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  customerGroups CustomerGroup[]
-  orders         Order[]
-  bills          Bill[]
+  diningGroups DiningGroup[]
+  orders       Order[]
+  bill         Bill?
 }
 
-model CustomerGroup {
-  id                String        @id @default(uuid())
+model DiningGroup {
+  id                String      @id @default(uuid())
   joinCode          String
   joinCodeExpiresAt DateTime?
-  status            GroupStatus   @default(ACTIVE)
-  sessionId         String
-  session           DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
+  status            GroupStatus @default(ACTIVE)
+
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  sessionId String
+  session   DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   members GroupMember[]
   orders  Order[]
 }
 
 model GroupMember {
-  id       String        @id @default(uuid())
-  groupId  String
-  group    CustomerGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  userId   String
-  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
-  joinedAt DateTime      @default(now())
+  id            String      @id @default(uuid())
+  diningGroupId String
+  diningGroup   DiningGroup @relation(fields: [diningGroupId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt      DateTime    @default(now())
 
-  @@unique([groupId, userId])
+  @@unique([diningGroupId, userId])
 }
 
 model MenuCategory {
@@ -171,16 +228,18 @@ model MenuCategory {
 }
 
 model MenuItem {
-  id          String       @id @default(uuid())
-  name        String
-  description String?
-  price       Float
-  imageUrl    String?
-  isAvailable Boolean      @default(true)
-  categoryId  String
-  category    MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  id           String       @id @default(uuid())
+  name         String
+  description  String?
+  price        Decimal      @db.Decimal(10, 2)
+  imageUrl     String?
+  isAvailable  Boolean      @default(true)
+  restaurantId String
+  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
 
   orderItems OrderItem[]
 }
@@ -188,17 +247,17 @@ model MenuItem {
 model Order {
   id          String      @id @default(uuid())
   status      OrderStatus @default(PENDING)
-  totalAmount Float       @default(0.0)
+  totalAmount Decimal     @default(0.00) @db.Decimal(10, 2)
   notes       String?
 
-  restaurantId String
-  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  sessionId    String
-  session      DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
-  groupId      String
-  group        CustomerGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
-  userId       String
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  restaurantId  String
+  restaurant    Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  sessionId     String
+  session       DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  diningGroupId String
+  diningGroup   DiningGroup   @relation(fields: [diningGroupId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User          @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -209,8 +268,8 @@ model Order {
 model OrderItem {
   id        String  @id @default(uuid())
   quantity  Int     @default(1)
-  unitPrice Float
-  subtotal  Float
+  unitPrice Decimal @db.Decimal(10, 2)
+  subtotal  Decimal @db.Decimal(10, 2)
   notes     String?
 
   orderId    String
@@ -222,22 +281,72 @@ model OrderItem {
 model Bill {
   id             String     @id @default(uuid())
   status         BillStatus @default(OPEN)
-  subtotal       Float      @default(0.0)
-  taxAmount      Float      @default(0.0)
-  discountAmount Float      @default(0.0)
-  grandTotal     Float      @default(0.0)
-  paymentNotes   String?
+  subtotal       Decimal    @default(0.00) @db.Decimal(10, 2)
+  taxAmount      Decimal    @default(0.00) @db.Decimal(10, 2)
+  discountAmount Decimal    @default(0.00) @db.Decimal(10, 2)
+  grandTotal     Decimal    @default(0.00) @db.Decimal(10, 2)
+  notes          String?
 
   restaurantId String
-  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  sessionId    String
-  session      DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  sessionId String        @unique
+  session   DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
 
   requestedAt    DateTime?
   closedAt       DateTime?
   closedByUserId String?
   closedByUser   User?     @relation("BillClosedBy", fields: [closedByUserId], references: [id])
 
+  paymentConfirmations PaymentConfirmation[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 }
+
+model PaymentConfirmation {
+  id             String   @id @default(uuid())
+  confirmationId String   @unique @default(uuid())
+  amount         Decimal  @db.Decimal(10, 2)
+  paymentMethod  String?
+  notes          String?
+  confirmedAt    DateTime @default(now())
+
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  billId String
+  bill   Bill   @relation(fields: [billId], references: [id], onDelete: Cascade)
+
+  confirmedByUserId String
+  confirmedByUser   User   @relation("PaymentConfirmedBy", fields: [confirmedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model AuditEvent {
+  id           String         @id @default(uuid())
+  eventType    AuditEventType
+  resourceType String
+  resourceId   String?
+  metadata     Json?
+  timestamp    DateTime       @default(now())
+
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  actorUserId String?
+  actorUser   User?   @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+}
+
+model OtpCode {
+  id        String   @id @default(uuid())
+  phone     String
+  codeHash  String
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  @@index([phone])
+}
+
