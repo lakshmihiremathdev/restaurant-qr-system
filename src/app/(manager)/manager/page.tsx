@@ -7,15 +7,35 @@ import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { UserModal } from '@/components/modals/UserModal'
-import { DollarSign, TrendingUp, Users, Utensils, Shield, Plus, Edit, Trash2, CheckCircle2 } from 'lucide-react'
+import { TableModal } from '@/components/modals/TableModal'
+import { PrintQrModal } from '@/components/modals/PrintQrModal'
+import {
+  DollarSign,
+  TrendingUp,
+  Users,
+  Utensils,
+  Plus,
+  Edit,
+  Trash2,
+  CheckCircle2,
+  QrCode,
+  Printer,
+  RefreshCw,
+  UtensilsCrossed,
+} from 'lucide-react'
 
 export default function ManagerPage() {
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'SETTINGS' | 'STAFF'>('OVERVIEW')
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'TABLES' | 'SETTINGS' | 'STAFF'>('OVERVIEW')
   const [restaurant, setRestaurant] = useState<any | null>(null)
   const [staffUsers, setStaffUsers] = useState<any[]>([])
+  const [tables, setTables] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+
+  // Modals state
   const [isUserModalOpen, setIsUserModalOpen] = useState(false)
+  const [isTableModalOpen, setIsTableModalOpen] = useState(false)
+  const [editTableData, setEditTableData] = useState<any | null>(null)
+  const [printQrTable, setPrintQrTable] = useState<any | null>(null)
 
   // Edit settings state
   const [phone, setPhone] = useState('')
@@ -25,15 +45,16 @@ export default function ManagerPage() {
 
   const fetchData = async () => {
     setLoading(true)
-    setError(null)
     try {
-      const [restRes, staffRes] = await Promise.all([
+      const [restRes, staffRes, tablesRes] = await Promise.all([
         fetch('/api/manager/restaurant'),
         fetch('/api/manager/users'),
+        fetch('/api/manager/tables'),
       ])
 
       const restData = await restRes.json()
       const staffData = await staffRes.json()
+      const tablesData = await tablesRes.json()
 
       if (restData.success && restData.restaurant) {
         setRestaurant(restData.restaurant)
@@ -41,11 +62,10 @@ export default function ManagerPage() {
         setAddress(restData.restaurant.address || '')
         setTaxRate(Number(restData.restaurant.taxRate || 5.0))
       }
-      if (staffData.success) {
-        setStaffUsers(staffData.users || [])
-      }
+      if (staffData.success) setStaffUsers(staffData.users || [])
+      if (tablesData.success) setTables(tablesData.tables || [])
     } catch (err: any) {
-      setError('Failed to load restaurant configuration')
+      console.error('Failed to load manager data')
     } finally {
       setLoading(false)
     }
@@ -83,24 +103,62 @@ export default function ManagerPage() {
     }
   }
 
+  const handleDeleteTable = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this table?')) return
+    try {
+      const res = await fetch(`/api/manager/tables/${id}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (!res.ok) {
+        alert(data.error || 'Failed to delete table')
+        return
+      }
+      fetchData()
+    } catch (err) {
+      console.error('Delete failed')
+    }
+  }
+
+  const handleRegenerateQr = async (id: string) => {
+    try {
+      const res = await fetch(`/api/manager/tables/${id}/regenerate-qr`, { method: 'POST' })
+      const data = await res.json()
+      if (res.ok) {
+        fetchData()
+        if (printQrTable?.id === id) {
+          setPrintQrTable(data.table)
+        }
+      }
+    } catch (err) {
+      console.error('Regenerate failed')
+    }
+  }
+
   return (
     <AppShell
       title="Manager Control Portal"
-      subtitle="Comprehensive restaurant operations, settings & staff provisioning"
+      subtitle="Comprehensive restaurant operations, tables setup & staff provisioning"
       role="MANAGER"
       userName="Manager Account"
       restaurantName={restaurant?.name || 'Your Restaurant'}
     >
       <div className="space-y-8 max-w-7xl mx-auto">
         {/* Navigation Tabs */}
-        <div className="flex items-center space-x-2 bg-white p-1.5 rounded-2xl border border-[#E8E8E6] w-fit shadow-xs">
+        <div className="flex flex-wrap items-center gap-2 bg-white p-1.5 rounded-2xl border border-[#E8E8E6] w-fit shadow-xs">
           <button
             onClick={() => setActiveTab('OVERVIEW')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'OVERVIEW' ? 'bg-[#F15A3A] text-white shadow-xs' : 'text-[#6B6F76] hover:bg-[#F7F7F5]'
             }`}
           >
-            Operational Overview
+            Overview
+          </button>
+          <button
+            onClick={() => setActiveTab('TABLES')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === 'TABLES' ? 'bg-[#F15A3A] text-white shadow-xs' : 'text-[#6B6F76] hover:bg-[#F7F7F5]'
+            }`}
+          >
+            Tables & QR Setup ({tables.length})
           </button>
           <button
             onClick={() => setActiveTab('SETTINGS')}
@@ -116,7 +174,7 @@ export default function ManagerPage() {
               activeTab === 'STAFF' ? 'bg-[#F15A3A] text-white shadow-xs' : 'text-[#6B6F76] hover:bg-[#F7F7F5]'
             }`}
           >
-            Staff & Kitchen Roster ({staffUsers.length})
+            Staff Roster ({staffUsers.length})
           </button>
         </div>
 
@@ -133,12 +191,12 @@ export default function ManagerPage() {
                 badgeVariant="success"
               />
               <StatCard
-                title="Table Turnover"
-                value="42 Mins"
-                subtitle="Optimal speed"
-                icon={TrendingUp}
-                badgeText="Target Met"
-                badgeVariant="success"
+                title="Physical Tables"
+                value={`${tables.length} Tables`}
+                subtitle="Configured dining tables"
+                icon={UtensilsCrossed}
+                badgeText="Configured"
+                badgeVariant="info"
               />
               <StatCard
                 title="Staff Accounts"
@@ -149,60 +207,113 @@ export default function ManagerPage() {
                 badgeVariant="info"
               />
               <StatCard
-                title="Menu Items Live"
-                value={`${restaurant?._count?.menuItems || 68} Items`}
-                subtitle="Configured in menu"
-                icon={Utensils}
-                badgeText="All Active"
-                badgeVariant="neutral"
+                title="Table Turnover"
+                value="42 Mins"
+                subtitle="Optimal speed"
+                icon={TrendingUp}
+                badgeText="Target Met"
+                badgeVariant="success"
               />
             </div>
+          </div>
+        )}
 
-            <Card>
-              <CardHeader>
-                <div>
-                  <CardTitle>Recent Dining Sessions & Offline Settlement Audits</CardTitle>
-                  <p className="text-xs text-[#6B6F76] mt-0.5">Verified session receipts and closure logs</p>
+        {/* Tab 2: Tables & QR Setup */}
+        {activeTab === 'TABLES' && (
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Physical Tables & QR Code Management ({tables.length})</CardTitle>
+                <p className="text-xs text-[#6B6F76] mt-0.5">
+                  Configure dining tables, regenerate QR identifiers, and print table QR cards
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  setEditTableData(null)
+                  setIsTableModalOpen(true)
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create Table</span>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {tables.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#6B6F76]">
+                  No tables created yet. Click "Create Table" to add physical dining tables.
                 </div>
-                <Button size="sm" variant="secondary">Export Report</Button>
-              </CardHeader>
-              <CardContent>
+              ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs text-[#202124]">
                     <thead>
                       <tr className="border-b border-[#E8E8E6] text-[#9A9DA3] uppercase font-bold text-[10px] tracking-wider">
-                        <th className="py-3 px-4">Session ID</th>
-                        <th className="py-3 px-4">Table</th>
-                        <th className="py-3 px-4">Total Amount</th>
+                        <th className="py-3 px-4">Table Number</th>
+                        <th className="py-3 px-4">Capacity</th>
                         <th className="py-3 px-4">Status</th>
-                        <th className="py-3 px-4">Confirmed By</th>
-                        <th className="py-3 px-4">Time</th>
+                        <th className="py-3 px-4">QR Identifier</th>
+                        <th className="py-3 px-4">Actions</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#E8E8E6]/60 font-medium">
-                      <tr className="hover:bg-[#F7F7F5] transition-colors">
-                        <td className="py-3.5 px-4 font-bold text-[#F15A3A]">#DS-8849</td>
-                        <td className="py-3.5 px-4">Table #04</td>
-                        <td className="py-3.5 px-4 font-bold">₹1,491.00</td>
-                        <td className="py-3.5 px-4"><Badge variant="CLOSED">CLOSED & PAID</Badge></td>
-                        <td className="py-3.5 px-4">Sarah Jenkins (Staff)</td>
-                        <td className="py-3.5 px-4 text-[#9A9DA3]">10 mins ago</td>
-                      </tr>
+                      {tables.map((t) => (
+                        <tr key={t.id} className="hover:bg-[#F7F7F5] transition-colors">
+                          <td className="py-3.5 px-4 font-bold text-[#202124]">{t.tableNumber}</td>
+                          <td className="py-3.5 px-4">{t.capacity} Guests</td>
+                          <td className="py-3.5 px-4">
+                            <Badge variant={t.status}>{t.status}</Badge>
+                          </td>
+                          <td className="py-3.5 px-4 font-mono text-[11px] text-[#6B6F76]">
+                            {t.qrCodeIdentifier.slice(0, 8)}...
+                          </td>
+                          <td className="py-3.5 px-4 flex items-center space-x-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => setPrintQrTable(t)}
+                            >
+                              <Printer className="w-3.5 h-3.5" />
+                              <span>Print QR</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setEditTableData(t)
+                                setIsTableModalOpen(true)
+                              }}
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => handleDeleteTable(t.id)}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </div>
-              </CardContent>
-            </Card>
-          </div>
+              )}
+            </CardContent>
+          </Card>
         )}
 
-        {/* Tab 2: Restaurant Settings */}
+        {/* Tab 3: Restaurant Settings */}
         {activeTab === 'SETTINGS' && (
           <Card>
             <CardHeader>
               <div>
-                <CardTitle>Permitted Restaurant Configuration</CardTitle>
-                <p className="text-xs text-[#6B6F76] mt-0.5">Update contact phone, address, and tax rate for {restaurant?.name}</p>
+                <CardTitle>Restaurant Configuration</CardTitle>
+                <p className="text-xs text-[#6B6F76] mt-0.5">Update contact phone, address, and tax rate</p>
               </div>
             </CardHeader>
             <CardContent>
@@ -265,13 +376,13 @@ export default function ManagerPage() {
           </Card>
         )}
 
-        {/* Tab 3: Staff Roster */}
+        {/* Tab 4: Staff Roster */}
         {activeTab === 'STAFF' && (
           <Card>
             <CardHeader>
               <div>
                 <CardTitle>Staff & Kitchen Accounts Roster</CardTitle>
-                <p className="text-xs text-[#6B6F76] mt-0.5">Provision floor staff and kitchen accounts for your restaurant</p>
+                <p className="text-xs text-[#6B6F76] mt-0.5">Provision floor staff and kitchen accounts</p>
               </div>
               <Button size="sm" variant="primary" onClick={() => setIsUserModalOpen(true)}>
                 <Plus className="w-4 h-4" />
@@ -289,7 +400,6 @@ export default function ManagerPage() {
                         <th className="py-3 px-4">Staff Name</th>
                         <th className="py-3 px-4">Email</th>
                         <th className="py-3 px-4">Assigned Role</th>
-                        <th className="py-3 px-4">Created Date</th>
                         <th className="py-3 px-4">Actions</th>
                       </tr>
                     </thead>
@@ -302,9 +412,6 @@ export default function ManagerPage() {
                             <span className="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase bg-[#FFF3EE] text-[#F15A3A] border border-[#FFE8DF]">
                               {u.role}
                             </span>
-                          </td>
-                          <td className="py-3.5 px-4 text-[#9A9DA3]">
-                            {new Date(u.createdAt).toLocaleDateString()}
                           </td>
                           <td className="py-3.5 px-4">
                             <Button size="sm" variant="danger" onClick={() => handleDeleteStaff(u.id)}>
@@ -323,11 +430,27 @@ export default function ManagerPage() {
         )}
       </div>
 
+      {/* Modals */}
       <UserModal
         isOpen={isUserModalOpen}
         onClose={() => setIsUserModalOpen(false)}
         onSuccess={fetchData}
         isSuperAdmin={false}
+      />
+
+      <TableModal
+        isOpen={isTableModalOpen}
+        onClose={() => setIsTableModalOpen(false)}
+        onSuccess={fetchData}
+        initialData={editTableData}
+      />
+
+      <PrintQrModal
+        isOpen={Boolean(printQrTable)}
+        onClose={() => setPrintQrTable(null)}
+        table={printQrTable}
+        restaurantName={restaurant?.name}
+        onRegenerateQr={handleRegenerateQr}
       />
     </AppShell>
   )

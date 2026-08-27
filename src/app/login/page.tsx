@@ -17,6 +17,8 @@ function LoginForm() {
 
   const getRoleDefaultRoute = (role: string): string => {
     switch (role) {
+      case 'CUSTOMER':
+        return '/customer'
       case 'STAFF':
         return '/staff'
       case 'KITCHEN':
@@ -28,6 +30,15 @@ function LoginForm() {
       default:
         return '/staff'
     }
+  }
+
+  const isPathAllowedForRole = (path: string, role: string): boolean => {
+    if (path.startsWith('/customer')) return role === 'CUSTOMER'
+    if (path.startsWith('/staff')) return ['STAFF', 'MANAGER'].includes(role)
+    if (path.startsWith('/kitchen')) return ['KITCHEN', 'STAFF', 'MANAGER'].includes(role)
+    if (path.startsWith('/manager')) return role === 'MANAGER'
+    if (path.startsWith('/admin')) return role === 'SUPER_ADMIN'
+    return false
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -56,7 +67,12 @@ function LoginForm() {
         return
       }
 
-      const targetRoute = explicitRedirect || getRoleDefaultRoute(data.user?.role)
+      const role = data.user?.role
+      const targetRoute =
+        explicitRedirect && isPathAllowedForRole(explicitRedirect, role)
+          ? explicitRedirect
+          : getRoleDefaultRoute(role)
+
       router.push(targetRoute)
       router.refresh()
     } catch (err) {
