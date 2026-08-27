@@ -1,0 +1,243 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==========================================
+// ENUMS
+// ==========================================
+
+enum Role {
+  CUSTOMER
+  STAFF
+  KITCHEN
+  MANAGER
+  SUPER_ADMIN
+}
+
+enum TableStatus {
+  AVAILABLE
+  OCCUPIED
+  RESERVED
+  INACTIVE
+}
+
+enum SessionStatus {
+  ACTIVE
+  BILL_REQUESTED
+  CLOSED
+}
+
+enum GroupStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  READY
+  SERVED
+  CANCELLED
+}
+
+enum BillStatus {
+  OPEN
+  REQUESTED
+  SETTLED
+  CLOSED
+}
+
+// ==========================================
+// DOMAIN MODELS
+// ==========================================
+
+model Restaurant {
+  id        String   @id @default(uuid())
+  name      String
+  slug      String   @unique
+  address   String?
+  phone     String?
+  taxRate   Float    @default(0.0) // Global tax percentage (e.g., 5.0 for 5%)
+  currency  String   @default("INR")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users          User[]
+  tables         Table[]
+  menuCategories MenuCategory[]
+  sessions       DiningSession[]
+  orders         Order[]
+  bills          Bill[]
+}
+
+model User {
+  id           String      @id @default(uuid())
+  phone        String?
+  email        String?     @unique
+  name         String?
+  role         Role        @default(CUSTOMER)
+  restaurantId String?
+  restaurant   Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  groupMemberships GroupMember[]
+  orders           Order[]
+  closedBills      Bill[]        @relation("BillClosedBy")
+
+  @@unique([phone, restaurantId])
+}
+
+model Table {
+  id               String      @id @default(uuid())
+  tableNumber      String
+  qrCodeIdentifier String      @unique @default(uuid())
+  capacity         Int         @default(4)
+  status           TableStatus @default(AVAILABLE)
+  restaurantId     String
+  restaurant       Restaurant  @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+
+  primarySessions DiningSession[] @relation("PrimaryTable")
+  linkedSessions  DiningSession[] @relation("LinkedTables")
+
+  @@unique([tableNumber, restaurantId])
+}
+
+model DiningSession {
+  id           String        @id @default(uuid())
+  status       SessionStatus @default(ACTIVE)
+  restaurantId String
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  primaryTableId String
+  primaryTable   Table   @relation("PrimaryTable", fields: [primaryTableId], references: [id])
+  linkedTables   Table[] @relation("LinkedTables")
+
+  startTime DateTime  @default(now())
+  endTime   DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  customerGroups CustomerGroup[]
+  orders         Order[]
+  bills          Bill[]
+}
+
+model CustomerGroup {
+  id                String        @id @default(uuid())
+  joinCode          String
+  joinCodeExpiresAt DateTime?
+  status            GroupStatus   @default(ACTIVE)
+  sessionId         String
+  session           DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  members GroupMember[]
+  orders  Order[]
+}
+
+model GroupMember {
+  id       String        @id @default(uuid())
+  groupId  String
+  group    CustomerGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  joinedAt DateTime      @default(now())
+
+  @@unique([groupId, userId])
+}
+
+model MenuCategory {
+  id           String     @id @default(uuid())
+  name         String
+  description  String?
+  displayOrder Int        @default(0)
+  isActive     Boolean    @default(true)
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  items MenuItem[]
+}
+
+model MenuItem {
+  id          String       @id @default(uuid())
+  name        String
+  description String?
+  price       Float
+  imageUrl    String?
+  isAvailable Boolean      @default(true)
+  categoryId  String
+  category    MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  orderItems OrderItem[]
+}
+
+model Order {
+  id          String      @id @default(uuid())
+  status      OrderStatus @default(PENDING)
+  totalAmount Float       @default(0.0)
+  notes       String?
+
+  restaurantId String
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  sessionId    String
+  session      DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  groupId      String
+  group        CustomerGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items OrderItem[]
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  quantity  Int     @default(1)
+  unitPrice Float
+  subtotal  Float
+  notes     String?
+
+  orderId    String
+  order      Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId String
+  menuItem   MenuItem @relation(fields: [menuItemId], references: [id])
+}
+
+model Bill {
+  id             String     @id @default(uuid())
+  status         BillStatus @default(OPEN)
+  subtotal       Float      @default(0.0)
+  taxAmount      Float      @default(0.0)
+  discountAmount Float      @default(0.0)
+  grandTotal     Float      @default(0.0)
+  paymentNotes   String?
+
+  restaurantId String
+  restaurant   Restaurant    @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  sessionId    String
+  session      DiningSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  requestedAt    DateTime?
+  closedAt       DateTime?
+  closedByUserId String?
+  closedByUser   User?     @relation("BillClosedBy", fields: [closedByUserId], references: [id])
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
