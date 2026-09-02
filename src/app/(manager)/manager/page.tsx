@@ -11,6 +11,8 @@ import { TableModal } from '@/components/modals/TableModal'
 import { PrintQrModal } from '@/components/modals/PrintQrModal'
 import { CategoryModal } from '@/components/modals/CategoryModal'
 import { MenuItemModal } from '@/components/modals/MenuItemModal'
+import { PrintBillModal } from '@/components/modals/PrintBillModal'
+import { EditBillModal } from '@/components/modals/EditBillModal'
 import {
   DollarSign,
   TrendingUp,
@@ -26,15 +28,21 @@ import {
   UtensilsCrossed,
   Layers,
   BookOpen,
+  Receipt,
+  AlertTriangle,
+  Sliders,
+  CheckCircle,
+  AlertCircle,
 } from 'lucide-react'
 
 export default function ManagerPage() {
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'TABLES' | 'CATEGORIES' | 'MENU_ITEMS' | 'SETTINGS' | 'STAFF'>('OVERVIEW')
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'TABLES' | 'CATEGORIES' | 'MENU_ITEMS' | 'BILLING' | 'SETTINGS' | 'STAFF'>('OVERVIEW')
   const [restaurant, setRestaurant] = useState<any | null>(null)
   const [staffUsers, setStaffUsers] = useState<any[]>([])
   const [tables, setTables] = useState<any[]>([])
   const [categories, setCategories] = useState<any[]>([])
   const [menuItems, setMenuItems] = useState<any[]>([])
+  const [billingSessions, setBillingSessions] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   // Modals state
@@ -46,6 +54,9 @@ export default function ManagerPage() {
   const [editCategoryData, setEditCategoryData] = useState<any | null>(null)
   const [isMenuItemModalOpen, setIsMenuItemModalOpen] = useState(false)
   const [editMenuItemData, setEditMenuItemData] = useState<any | null>(null)
+  const [printBillSession, setPrintBillSession] = useState<any | null>(null)
+  const [editBillSessionId, setEditBillSessionId] = useState<string | null>(null)
+  const [editBillData, setEditBillData] = useState<any | null>(null)
 
   // Edit settings state
   const [phone, setPhone] = useState('')
@@ -56,12 +67,13 @@ export default function ManagerPage() {
   const fetchData = async () => {
     setLoading(true)
     try {
-      const [restRes, staffRes, tablesRes, catRes, itemsRes] = await Promise.all([
+      const [restRes, staffRes, tablesRes, catRes, itemsRes, billsRes] = await Promise.all([
         fetch('/api/manager/restaurant'),
         fetch('/api/manager/users'),
         fetch('/api/manager/tables'),
         fetch('/api/manager/categories'),
         fetch('/api/manager/menu-items'),
+        fetch('/api/staff/bills'),
       ])
 
       const restData = await restRes.json()
@@ -69,6 +81,7 @@ export default function ManagerPage() {
       const tablesData = await tablesRes.json()
       const catData = await catRes.json()
       const itemsData = await itemsRes.json()
+      const billsData = await billsRes.json()
 
       if (restData.success && restData.restaurant) {
         setRestaurant(restData.restaurant)
@@ -80,6 +93,7 @@ export default function ManagerPage() {
       if (tablesData.success) setTables(tablesData.tables || [])
       if (catData.success) setCategories(catData.categories || [])
       if (itemsData.success) setMenuItems(itemsData.menuItems || [])
+      if (billsData.success) setBillingSessions(billsData.sessions || [])
     } catch (err: any) {
       console.error('Failed to load manager data')
     } finally {
@@ -140,9 +154,7 @@ export default function ManagerPage() {
       const res = await fetch(`/api/manager/categories/${id}`, { method: 'DELETE' })
       const data = await res.json()
       if (res.ok) {
-        if (data.deactivated) {
-          alert(data.message)
-        }
+        if (data.deactivated) alert(data.message)
         fetchData()
       }
     } catch (err) {
@@ -156,13 +168,38 @@ export default function ManagerPage() {
       const res = await fetch(`/api/manager/menu-items/${id}`, { method: 'DELETE' })
       const data = await res.json()
       if (res.ok) {
-        if (data.disabled) {
-          alert(data.message)
-        }
+        if (data.disabled) alert(data.message)
         fetchData()
       }
     } catch (err) {
       console.error('Delete menu item failed')
+    }
+  }
+
+  const handleGenerateBill = async (sessionId: string) => {
+    try {
+      const res = await fetch('/api/staff/bills', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionId }),
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        fetchData()
+      } else {
+        alert(data.error || 'Failed to generate bill')
+      }
+    } catch (err) {
+      alert('Error connecting to billing server')
+    }
+  }
+
+  const handleLogPrint = async (sessionId: string) => {
+    try {
+      await fetch(`/api/staff/bills/${sessionId}/print`, { method: 'POST' })
+      fetchData()
+    } catch (err) {
+      console.error('Failed to log print')
     }
   }
 
@@ -181,10 +218,12 @@ export default function ManagerPage() {
     }
   }
 
+  const readyBillingCount = billingSessions.filter((s) => s.isReadyForBilling).length
+
   return (
     <AppShell
       title="Manager Control Portal"
-      subtitle="Comprehensive restaurant operations, tables setup, digital menu & staff provisioning"
+      subtitle="Comprehensive restaurant operations, tables setup, digital menu, staff billing & roster"
       role="MANAGER"
       userName="Manager Account"
       restaurantName={restaurant?.name || 'Your Restaurant'}
@@ -225,6 +264,15 @@ export default function ManagerPage() {
             Digital Menu Items ({menuItems.length})
           </button>
           <button
+            onClick={() => setActiveTab('BILLING')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center space-x-1 ${
+              activeTab === 'BILLING' ? 'bg-[#F15A3A] text-white shadow-xs' : 'text-[#6B6F76] hover:bg-[#F7F7F5]'
+            }`}
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Billing & Invoices ({readyBillingCount} Ready)</span>
+          </button>
+          <button
             onClick={() => setActiveTab('SETTINGS')}
             className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'SETTINGS' ? 'bg-[#F15A3A] text-white shadow-xs' : 'text-[#6B6F76] hover:bg-[#F7F7F5]'
@@ -247,12 +295,12 @@ export default function ManagerPage() {
           <div className="space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               <StatCard
-                title="Daily Revenue"
-                value="₹48,920.00"
-                subtitle="32 Orders Completed"
-                icon={DollarSign}
-                badgeText="+18% vs Yesterday"
-                badgeVariant="success"
+                title="Billing Ready Sessions"
+                value={`${readyBillingCount} Sessions`}
+                subtitle="All orders SERVED"
+                icon={Receipt}
+                badgeText={readyBillingCount > 0 ? 'Billing Ready' : 'In Service'}
+                badgeVariant={readyBillingCount > 0 ? 'success' : 'info'}
               />
               <StatCard
                 title="Physical Tables"
@@ -555,7 +603,206 @@ export default function ManagerPage() {
           </Card>
         )}
 
-        {/* Tab 5: Restaurant Settings */}
+        {/* Tab 5: Billing & Invoices */}
+        {activeTab === 'BILLING' && (
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Manager Billing Portal ({billingSessions.length} Active Sessions)</CardTitle>
+                <p className="text-xs text-[#6B6F76] mt-0.5">
+                  Oversee server-side bill calculations, adjustments, and invoice generation
+                </p>
+              </div>
+              <Button size="sm" variant="secondary" onClick={fetchData} disabled={loading}>
+                <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                <span>Refresh Bills</span>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {billingSessions.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#6B6F76]">
+                  No active dining sessions found for billing.
+                </div>
+              ) : (
+                <div className="space-y-6">
+                  {billingSessions.map((session) => {
+                    const bill = session.bill
+                    const isReady = session.isReadyForBilling
+                    const unservedReason = session.unservedStatusReason
+
+                    return (
+                      <div
+                        key={session.id}
+                        className={`p-5 rounded-2xl border transition-all space-y-4 ${
+                          isReady
+                            ? 'border-[#2E9B72]/40 bg-white shadow-xs'
+                            : 'border-[#E8E8E6] bg-[#F7F7F5]/60'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E8E8E6] pb-3">
+                          <div>
+                            <div className="flex items-center space-x-2">
+                              <span className="font-extrabold text-sm text-[#202124]">
+                                {session.tableGroup
+                                  ? `Table Group: ${session.tableGroup.name}`
+                                  : session.table
+                                  ? `Table #${session.table.tableNumber} (Cap: ${session.table.capacity})`
+                                  : 'Dining Seating'}
+                              </span>
+                              <span className="text-[10px] font-mono text-[#9A9DA3] bg-[#F7F7F5] px-2 py-0.5 rounded border border-[#E8E8E6]">
+                                SESSION #{session.id.slice(0, 8)}
+                              </span>
+                            </div>
+                            <p className="text-xs text-[#6B6F76] font-medium mt-0.5">
+                              Started {new Date(session.startTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} • {session.orders?.length || 0} order ticket(s)
+                            </p>
+                          </div>
+
+                          <div className="flex items-center space-x-2">
+                            {isReady ? (
+                              <span className="px-3 py-1 rounded-full text-xs font-extrabold bg-[#EAF7F2] text-[#2E9B72] border border-[#2E9B72]/30 flex items-center space-x-1">
+                                <CheckCircle className="w-3.5 h-3.5" />
+                                <span>READY FOR BILLING</span>
+                              </span>
+                            ) : (
+                              <span className="px-3 py-1 rounded-full text-xs font-bold bg-[#FFF7EC] text-[#D89B45] border border-[#D89B45]/30 flex items-center space-x-1">
+                                <AlertTriangle className="w-3.5 h-3.5" />
+                                <span>{unservedReason || 'BILL NOT READY'}</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Included Orders */}
+                        <div className="space-y-2">
+                          <h4 className="font-bold text-xs uppercase tracking-wider text-[#6B6F76]">
+                            Served Dining Orders ({session.orders?.length || 0})
+                          </h4>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {session.orders?.map((ord: any) => (
+                              <div
+                                key={ord.id}
+                                className={`p-3 rounded-xl border text-xs space-y-1.5 ${
+                                  ord.status === 'SERVED'
+                                    ? 'bg-[#F7F7F5] border-[#E8E8E6]'
+                                    : 'bg-[#FFF7EC]/50 border-[#D89B45]/30'
+                                }`}
+                              >
+                                <div className="flex justify-between items-center font-bold">
+                                  <span>Order #{ord.id.slice(0, 8)} ({ord.user?.name || 'Guest'})</span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${
+                                      ord.status === 'SERVED'
+                                        ? 'bg-[#2E9B72] text-white'
+                                        : 'bg-[#D89B45] text-white'
+                                    }`}
+                                  >
+                                    {ord.status}
+                                  </span>
+                                </div>
+                                <div className="space-y-1 pt-1">
+                                  {ord.items?.map((it: any) => (
+                                    <div key={it.id} className="flex justify-between text-[#6B6F76] font-medium">
+                                      <span>{it.quantity}x {it.menuItem?.name}</span>
+                                      <span className="font-bold text-[#202124]">₹{Number(it.subtotal).toFixed(2)}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        {/* Bill Summary Card */}
+                        {bill ? (
+                          <div className="p-4 rounded-xl bg-[#F7F7F5] border border-[#E8E8E6] space-y-3">
+                            <div className="flex items-center justify-between border-b border-[#E8E8E6] pb-2">
+                              <span className="font-bold text-xs text-[#202124] flex items-center space-x-1.5">
+                                <Receipt className="w-4 h-4 text-[#F15A3A]" />
+                                <span>Calculated Server Invoice</span>
+                              </span>
+                              <span className="font-mono text-xs font-bold text-[#6B6F76]">
+                                BILL ID: #{bill.id.slice(0, 8).toUpperCase()}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                              <div>
+                                <span className="text-[#9A9DA3] font-bold text-[10px] uppercase">Food Subtotal</span>
+                                <p className="font-extrabold text-[#202124]">₹{Number(bill.subtotal).toFixed(2)}</p>
+                              </div>
+                              <div>
+                                <span className="text-[#9A9DA3] font-bold text-[10px] uppercase">Service Charge</span>
+                                <p className="font-extrabold text-[#202124]">₹{Number(bill.serviceCharge).toFixed(2)}</p>
+                              </div>
+                              <div>
+                                <span className="text-[#9A9DA3] font-bold text-[10px] uppercase">Govt Tax ({bill.taxRate}%)</span>
+                                <p className="font-extrabold text-[#202124]">₹{Number(bill.taxAmount).toFixed(2)}</p>
+                              </div>
+                              <div>
+                                <span className="text-[#9A9DA3] font-bold text-[10px] uppercase">Grand Total</span>
+                                <p className="font-extrabold text-[#F15A3A] text-sm">₹{Number(bill.grandTotal).toFixed(2)}</p>
+                              </div>
+                            </div>
+
+                            <div className="pt-2 flex flex-wrap items-center justify-end gap-2 border-t border-[#E8E8E6]">
+                              <Button
+                                size="sm"
+                                variant="secondary"
+                                onClick={() => {
+                                  setEditBillSessionId(session.id)
+                                  setEditBillData(bill)
+                                }}
+                              >
+                                <Sliders className="w-3.5 h-3.5" />
+                                <span>Adjust Charges</span>
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                onClick={() => {
+                                  setPrintBillSession({
+                                    ...session,
+                                    bill,
+                                  })
+                                }}
+                              >
+                                <Printer className="w-3.5 h-3.5" />
+                                <span>Print Bill</span>
+                              </Button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="pt-2 flex items-center justify-between">
+                            {!isReady && (
+                              <p className="text-xs text-[#D89B45] font-semibold flex items-center space-x-1">
+                                <AlertCircle className="w-4 h-4 shrink-0" />
+                                <span>Bill generation blocked: All orders must be SERVED first.</span>
+                              </p>
+                            )}
+                            <div className="ml-auto">
+                              <Button
+                                size="sm"
+                                variant="primary"
+                                disabled={!isReady}
+                                onClick={() => handleGenerateBill(session.id)}
+                              >
+                                <Receipt className="w-3.5 h-3.5" />
+                                <span>Generate Bill Invoice</span>
+                              </Button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Tab 6: Restaurant Settings */}
         {activeTab === 'SETTINGS' && (
           <Card>
             <CardHeader>
@@ -624,7 +871,7 @@ export default function ManagerPage() {
           </Card>
         )}
 
-        {/* Tab 6: Staff Roster */}
+        {/* Tab 7: Staff Roster */}
         {activeTab === 'STAFF' && (
           <Card>
             <CardHeader>
@@ -714,6 +961,25 @@ export default function ManagerPage() {
         table={printQrTable}
         restaurantName={restaurant?.name}
         onRegenerateQr={handleRegenerateQr}
+      />
+
+      <PrintBillModal
+        isOpen={Boolean(printBillSession)}
+        onClose={() => setPrintBillSession(null)}
+        sessionData={printBillSession}
+        billData={printBillSession?.bill}
+        onLogPrint={handleLogPrint}
+      />
+
+      <EditBillModal
+        isOpen={Boolean(editBillSessionId)}
+        onClose={() => {
+          setEditBillSessionId(null)
+          setEditBillData(null)
+        }}
+        sessionId={editBillSessionId}
+        billData={editBillData}
+        onSuccess={fetchData}
       />
     </AppShell>
   )
