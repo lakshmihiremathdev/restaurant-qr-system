@@ -25,6 +25,7 @@ import {
   AlertCircle,
   ShieldCheck,
   CheckCircle2,
+  Key,
 } from 'lucide-react'
 
 export default function StaffPage() {
@@ -35,6 +36,10 @@ export default function StaffPage() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [filterStatus, setFilterStatus] = useState<string>('ALL')
+
+  // Dev OTP monitoring state
+  const [devOtps, setDevOtps] = useState<any[]>([])
+  const [isDevEnvironment, setIsDevEnvironment] = useState(false)
 
   // Modals state
   const [isGroupModalOpen, setIsGroupModalOpen] = useState(false)
@@ -68,8 +73,24 @@ export default function StaffPage() {
     }
   }
 
+  const fetchDevOtps = async () => {
+    try {
+      const res = await fetch('/api/staff/customer-otps')
+      const data = await res.json()
+      if (data.success) {
+        setIsDevEnvironment(Boolean(data.isDevMode))
+        setDevOtps(data.otps || [])
+      }
+    } catch (err) {
+      // Ignore in production
+    }
+  }
+
   useEffect(() => {
     fetchData()
+    fetchDevOtps()
+    const interval = setInterval(fetchDevOtps, 4000)
+    return () => clearInterval(interval)
   }, [])
 
   const handleReleaseGroup = async (groupId: string) => {
@@ -132,6 +153,43 @@ export default function StaffPage() {
       userName="Floor Staff Operator"
     >
       <div className="space-y-8 max-w-7xl mx-auto">
+        {/* DEV ONLY OTP MONITORING WIDGET */}
+        {isDevEnvironment && devOtps.length > 0 && (
+          <div className="p-4 rounded-2xl bg-[#FFF7EC] border-2 border-dashed border-[#D89B45] space-y-3 animate-in fade-in">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <span className="px-2.5 py-0.5 rounded-md bg-[#D89B45] text-white text-[10px] font-extrabold uppercase">
+                  Development Mode Only
+                </span>
+                <h4 className="font-extrabold text-xs text-[#202124]">
+                  Active Customer Verification Codes ({devOtps.length})
+                </h4>
+              </div>
+              <span className="text-[10px] text-[#6B6F76] font-mono">Auto-refreshes live</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              {devOtps.map((item, idx) => (
+                <div key={idx} className="p-3 rounded-xl bg-white border border-[#E8E8E6] space-y-1 shadow-xs">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="text-[#6B6F76] font-medium">+91 {item.phone}</span>
+                    <span className="text-[10px] font-mono text-[#D89B45] font-bold">
+                      {Math.floor(item.secondsRemaining / 60)}:
+                      {String(item.secondsRemaining % 60).padStart(2, '0')}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between pt-1">
+                    <span className="text-[10px] uppercase font-bold text-[#9A9DA3]">OTP Code:</span>
+                    <span className="font-mono font-extrabold text-lg tracking-widest text-[#F15A3A]">
+                      {item.code}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Navigation Tabs */}
         <div className="flex items-center space-x-2 bg-white p-1.5 rounded-2xl border border-[#E8E8E6] w-fit shadow-xs">
           <button
