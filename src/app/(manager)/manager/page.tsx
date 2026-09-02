@@ -9,6 +9,8 @@ import { Button } from '@/components/ui/button'
 import { UserModal } from '@/components/modals/UserModal'
 import { TableModal } from '@/components/modals/TableModal'
 import { PrintQrModal } from '@/components/modals/PrintQrModal'
+import { CategoryModal } from '@/components/modals/CategoryModal'
+import { MenuItemModal } from '@/components/modals/MenuItemModal'
 import {
   DollarSign,
   TrendingUp,
@@ -22,13 +24,17 @@ import {
   Printer,
   RefreshCw,
   UtensilsCrossed,
+  Layers,
+  BookOpen,
 } from 'lucide-react'
 
 export default function ManagerPage() {
-  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'TABLES' | 'SETTINGS' | 'STAFF'>('OVERVIEW')
+  const [activeTab, setActiveTab] = useState<'OVERVIEW' | 'TABLES' | 'CATEGORIES' | 'MENU_ITEMS' | 'SETTINGS' | 'STAFF'>('OVERVIEW')
   const [restaurant, setRestaurant] = useState<any | null>(null)
   const [staffUsers, setStaffUsers] = useState<any[]>([])
   const [tables, setTables] = useState<any[]>([])
+  const [categories, setCategories] = useState<any[]>([])
+  const [menuItems, setMenuItems] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
 
   // Modals state
@@ -36,6 +42,10 @@ export default function ManagerPage() {
   const [isTableModalOpen, setIsTableModalOpen] = useState(false)
   const [editTableData, setEditTableData] = useState<any | null>(null)
   const [printQrTable, setPrintQrTable] = useState<any | null>(null)
+  const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false)
+  const [editCategoryData, setEditCategoryData] = useState<any | null>(null)
+  const [isMenuItemModalOpen, setIsMenuItemModalOpen] = useState(false)
+  const [editMenuItemData, setEditMenuItemData] = useState<any | null>(null)
 
   // Edit settings state
   const [phone, setPhone] = useState('')
@@ -46,15 +56,19 @@ export default function ManagerPage() {
   const fetchData = async () => {
     setLoading(true)
     try {
-      const [restRes, staffRes, tablesRes] = await Promise.all([
+      const [restRes, staffRes, tablesRes, catRes, itemsRes] = await Promise.all([
         fetch('/api/manager/restaurant'),
         fetch('/api/manager/users'),
         fetch('/api/manager/tables'),
+        fetch('/api/manager/categories'),
+        fetch('/api/manager/menu-items'),
       ])
 
       const restData = await restRes.json()
       const staffData = await staffRes.json()
       const tablesData = await tablesRes.json()
+      const catData = await catRes.json()
+      const itemsData = await itemsRes.json()
 
       if (restData.success && restData.restaurant) {
         setRestaurant(restData.restaurant)
@@ -64,6 +78,8 @@ export default function ManagerPage() {
       }
       if (staffData.success) setStaffUsers(staffData.users || [])
       if (tablesData.success) setTables(tablesData.tables || [])
+      if (catData.success) setCategories(catData.categories || [])
+      if (itemsData.success) setMenuItems(itemsData.menuItems || [])
     } catch (err: any) {
       console.error('Failed to load manager data')
     } finally {
@@ -118,6 +134,38 @@ export default function ManagerPage() {
     }
   }
 
+  const handleDeleteCategory = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this menu category?')) return
+    try {
+      const res = await fetch(`/api/manager/categories/${id}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (res.ok) {
+        if (data.deactivated) {
+          alert(data.message)
+        }
+        fetchData()
+      }
+    } catch (err) {
+      console.error('Delete category failed')
+    }
+  }
+
+  const handleDeleteMenuItem = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this menu item?')) return
+    try {
+      const res = await fetch(`/api/manager/menu-items/${id}`, { method: 'DELETE' })
+      const data = await res.json()
+      if (res.ok) {
+        if (data.disabled) {
+          alert(data.message)
+        }
+        fetchData()
+      }
+    } catch (err) {
+      console.error('Delete menu item failed')
+    }
+  }
+
   const handleRegenerateQr = async (id: string) => {
     try {
       const res = await fetch(`/api/manager/tables/${id}/regenerate-qr`, { method: 'POST' })
@@ -136,7 +184,7 @@ export default function ManagerPage() {
   return (
     <AppShell
       title="Manager Control Portal"
-      subtitle="Comprehensive restaurant operations, tables setup & staff provisioning"
+      subtitle="Comprehensive restaurant operations, tables setup, digital menu & staff provisioning"
       role="MANAGER"
       userName="Manager Account"
       restaurantName={restaurant?.name || 'Your Restaurant'}
@@ -159,6 +207,22 @@ export default function ManagerPage() {
             }`}
           >
             Tables & QR Setup ({tables.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('CATEGORIES')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === 'CATEGORIES' ? 'bg-[#F15A3A] text-white shadow-xs' : 'text-[#6B6F76] hover:bg-[#F7F7F5]'
+            }`}
+          >
+            Menu Categories ({categories.length})
+          </button>
+          <button
+            onClick={() => setActiveTab('MENU_ITEMS')}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              activeTab === 'MENU_ITEMS' ? 'bg-[#F15A3A] text-white shadow-xs' : 'text-[#6B6F76] hover:bg-[#F7F7F5]'
+            }`}
+          >
+            Digital Menu Items ({menuItems.length})
           </button>
           <button
             onClick={() => setActiveTab('SETTINGS')}
@@ -199,20 +263,20 @@ export default function ManagerPage() {
                 badgeVariant="info"
               />
               <StatCard
+                title="Active Menu Items"
+                value={`${menuItems.length} Dishes`}
+                subtitle={`${categories.length} Categories`}
+                icon={BookOpen}
+                badgeText="Digital Menu"
+                badgeVariant="success"
+              />
+              <StatCard
                 title="Staff Accounts"
                 value={`${staffUsers.length} Active`}
                 subtitle="Floor & Kitchen Roster"
                 icon={Users}
                 badgeText="Roster Active"
                 badgeVariant="info"
-              />
-              <StatCard
-                title="Table Turnover"
-                value="42 Mins"
-                subtitle="Optimal speed"
-                icon={TrendingUp}
-                badgeText="Target Met"
-                badgeVariant="success"
               />
             </div>
           </div>
@@ -307,7 +371,191 @@ export default function ManagerPage() {
           </Card>
         )}
 
-        {/* Tab 3: Restaurant Settings */}
+        {/* Tab 3: Menu Categories */}
+        {activeTab === 'CATEGORIES' && (
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Menu Categories ({categories.length})</CardTitle>
+                <p className="text-xs text-[#6B6F76] mt-0.5">
+                  Organize dishes into menu sections (Starters, Mains, Desserts, Beverages)
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  setEditCategoryData(null)
+                  setIsCategoryModalOpen(true)
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create Category</span>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {categories.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#6B6F76]">
+                  No categories created yet. Click "Create Category" to set up menu sections.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-[#202124]">
+                    <thead>
+                      <tr className="border-b border-[#E8E8E6] text-[#9A9DA3] uppercase font-bold text-[10px] tracking-wider">
+                        <th className="py-3 px-4">Display Order</th>
+                        <th className="py-3 px-4">Category Name</th>
+                        <th className="py-3 px-4">Description</th>
+                        <th className="py-3 px-4">Dishes Count</th>
+                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E8E8E6]/60 font-medium">
+                      {categories.map((c) => (
+                        <tr key={c.id} className="hover:bg-[#F7F7F5] transition-colors">
+                          <td className="py-3.5 px-4 font-mono font-bold text-[#6B6F76]">#{c.displayOrder}</td>
+                          <td className="py-3.5 px-4 font-bold text-[#202124]">{c.name}</td>
+                          <td className="py-3.5 px-4 text-[#6B6F76] max-w-xs truncate">{c.description || '—'}</td>
+                          <td className="py-3.5 px-4 font-semibold">{c._count?.items || 0} items</td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                                c.isActive
+                                  ? 'bg-[#EAF7F2] text-[#2E9B72] border border-[#2E9B72]/30'
+                                  : 'bg-[#F7F7F5] text-[#9A9DA3] border border-[#E8E8E6]'
+                              }`}
+                            >
+                              {c.isActive ? 'Active' : 'Inactive'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 flex items-center space-x-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setEditCategoryData(c)
+                                setIsCategoryModalOpen(true)
+                              }}
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => handleDeleteCategory(c.id)}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Tab 4: Digital Menu Items */}
+        {activeTab === 'MENU_ITEMS' && (
+          <Card>
+            <CardHeader>
+              <div>
+                <CardTitle>Digital Menu Items ({menuItems.length})</CardTitle>
+                <p className="text-xs text-[#6B6F76] mt-0.5">
+                  Configure food dishes, prices, and availability flags for customer ordering
+                </p>
+              </div>
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={() => {
+                  setEditMenuItemData(null)
+                  setIsMenuItemModalOpen(true)
+                }}
+              >
+                <Plus className="w-4 h-4" />
+                <span>Create Menu Item</span>
+              </Button>
+            </CardHeader>
+            <CardContent>
+              {menuItems.length === 0 ? (
+                <div className="p-8 text-center text-xs text-[#6B6F76]">
+                  No menu items added yet. Click "Create Menu Item" to populate your digital menu.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs text-[#202124]">
+                    <thead>
+                      <tr className="border-b border-[#E8E8E6] text-[#9A9DA3] uppercase font-bold text-[10px] tracking-wider">
+                        <th className="py-3 px-4">Dish Name</th>
+                        <th className="py-3 px-4">Category</th>
+                        <th className="py-3 px-4">Price</th>
+                        <th className="py-3 px-4">Description</th>
+                        <th className="py-3 px-4">Availability</th>
+                        <th className="py-3 px-4">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#E8E8E6]/60 font-medium">
+                      {menuItems.map((item) => (
+                        <tr key={item.id} className="hover:bg-[#F7F7F5] transition-colors">
+                          <td className="py-3.5 px-4 font-bold text-[#202124]">{item.name}</td>
+                          <td className="py-3.5 px-4">
+                            <span className="px-2 py-0.5 rounded-md bg-[#FFF3EE] text-[#F15A3A] border border-[#FFE8DF] font-bold text-[10px]">
+                              {item.category?.name || 'Uncategorized'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 font-bold text-[#F15A3A]">
+                            ₹{Number(item.price).toFixed(2)}
+                          </td>
+                          <td className="py-3.5 px-4 text-[#6B6F76] max-w-xs truncate">{item.description || '—'}</td>
+                          <td className="py-3.5 px-4">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                                item.isAvailable
+                                  ? 'bg-[#EAF7F2] text-[#2E9B72] border border-[#2E9B72]/30'
+                                  : 'bg-[#FDEEEF] text-[#D85C67] border border-[#FCD8DA]'
+                              }`}
+                            >
+                              {item.isAvailable ? 'In Stock' : 'Out of Stock'}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-4 flex items-center space-x-2">
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => {
+                                setEditMenuItemData(item)
+                                setIsMenuItemModalOpen(true)
+                              }}
+                            >
+                              <Edit className="w-3.5 h-3.5" />
+                              <span>Edit</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() => handleDeleteMenuItem(item.id)}
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              <span>Delete</span>
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
+        {/* Tab 5: Restaurant Settings */}
         {activeTab === 'SETTINGS' && (
           <Card>
             <CardHeader>
@@ -376,7 +624,7 @@ export default function ManagerPage() {
           </Card>
         )}
 
-        {/* Tab 4: Staff Roster */}
+        {/* Tab 6: Staff Roster */}
         {activeTab === 'STAFF' && (
           <Card>
             <CardHeader>
@@ -443,6 +691,21 @@ export default function ManagerPage() {
         onClose={() => setIsTableModalOpen(false)}
         onSuccess={fetchData}
         initialData={editTableData}
+      />
+
+      <CategoryModal
+        isOpen={isCategoryModalOpen}
+        onClose={() => setIsCategoryModalOpen(false)}
+        onSuccess={fetchData}
+        initialData={editCategoryData}
+      />
+
+      <MenuItemModal
+        isOpen={isMenuItemModalOpen}
+        onClose={() => setIsMenuItemModalOpen(false)}
+        onSuccess={fetchData}
+        categories={categories}
+        initialData={editMenuItemData}
       />
 
       <PrintQrModal

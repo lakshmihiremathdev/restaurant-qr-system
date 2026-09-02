@@ -8,7 +8,6 @@ const ROUTE_PERMISSIONS: { prefix: string; allowedRoles: Array<'CUSTOMER' | 'STA
   { prefix: '/api/kitchen', allowedRoles: ['KITCHEN', 'STAFF', 'MANAGER'] },
   { prefix: '/api/manager', allowedRoles: ['MANAGER'] },
   { prefix: '/api/admin', allowedRoles: ['SUPER_ADMIN'] },
-  { prefix: '/customer', allowedRoles: ['CUSTOMER'] },
   { prefix: '/staff', allowedRoles: ['STAFF', 'MANAGER'] },
   { prefix: '/kitchen', allowedRoles: ['KITCHEN', 'STAFF', 'MANAGER'] },
   { prefix: '/manager', allowedRoles: ['MANAGER'] },
@@ -81,8 +80,6 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    '/customer',
-    '/customer/:path*',
     '/staff',
     '/staff/:path*',
     '/kitchen',

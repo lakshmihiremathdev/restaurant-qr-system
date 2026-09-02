@@ -1,6 +1,7 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useState } from 'react'
+import QRCode from 'qrcode'
 import { X, Printer, QrCode, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -18,11 +19,33 @@ export interface PrintQrModalProps {
 }
 
 export function PrintQrModal({ isOpen, onClose, table, restaurantName = 'DinePulse Restaurant', onRegenerateQr }: PrintQrModalProps) {
-  if (!isOpen || !table) return null
+  const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
 
-  const targetUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/qr/${table.qrCodeIdentifier}`
-    : `/qr/${table.qrCodeIdentifier}`
+  useEffect(() => {
+    if (!table) {
+      setQrDataUrl(null)
+      return
+    }
+
+    const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3000'
+    const targetUrl = `${origin}/qr/${table.qrCodeIdentifier}`
+
+    QRCode.toDataURL(targetUrl, {
+      width: 256,
+      margin: 1,
+      color: {
+        dark: '#202124',
+        light: '#FFFFFF',
+      },
+    })
+      .then((url) => setQrDataUrl(url))
+      .catch((err) => {
+        console.error('Failed to generate QR data URL:', err)
+        setQrDataUrl(null)
+      })
+  }, [table, table?.qrCodeIdentifier])
+
+  if (!isOpen || !table) return null
 
   const handlePrint = () => {
     window.print()
@@ -49,16 +72,22 @@ export function PrintQrModal({ isOpen, onClose, table, restaurantName = 'DinePul
         {/* Printable Card */}
         <div className="bg-[#F7F7F5] border-2 border-dashed border-[#E8E8E6] rounded-2xl p-6 text-center space-y-4 shadow-inner">
           <div className="bg-white p-4 rounded-xl border border-[#E8E8E6] inline-block shadow-xs">
-            {/* SVG Visual Representation of QR */}
-            <div className="w-44 h-44 mx-auto flex flex-col items-center justify-center bg-[#202124] text-white rounded-lg p-2 relative">
-              <QrCode className="w-32 h-32 text-white" />
-              <span className="text-[9px] font-mono tracking-widest text-[#FFF3EE] mt-1 uppercase">Scan to Order</span>
-            </div>
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt={`QR Code for Table ${table.tableNumber}`}
+                className="w-44 h-44 mx-auto rounded-lg"
+              />
+            ) : (
+              <div className="w-44 h-44 mx-auto flex items-center justify-center bg-[#F7F7F5] rounded-lg">
+                <QrCode className="w-8 h-8 text-[#9A9DA3] animate-pulse" />
+              </div>
+            )}
           </div>
 
           <div>
             <div className="inline-block px-3 py-1 rounded-full bg-[#FFF3EE] text-[#F15A3A] border border-[#FFE8DF] font-bold text-xs uppercase tracking-wider mb-1">
-              {table.tableNumber}
+              Table {table.tableNumber}
             </div>
             <p className="text-xs font-semibold text-[#202124]">Capacity: {table.capacity} Guests</p>
             <p className="text-[10px] font-mono text-[#9A9DA3] mt-1 break-all">
@@ -97,3 +126,4 @@ export function PrintQrModal({ isOpen, onClose, table, restaurantName = 'DinePul
     </div>
   )
 }
+
