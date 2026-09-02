@@ -93,6 +93,23 @@ export async function POST(req: NextRequest) {
     })
 
     if (!memberRecord) {
+      // Check if user belonged to a recently closed session
+      const closedRecord = await prisma.groupMember.findFirst({
+        where: {
+          userId: sessionUser.sub,
+          diningGroup: {
+            session: { status: 'CLOSED' },
+          },
+        },
+      })
+
+      if (closedRecord) {
+        return NextResponse.json(
+          { success: false, error: 'Dining session has been closed. Cannot place new orders.' },
+          { status: 400 }
+        )
+      }
+
       return NextResponse.json(
         { success: false, error: 'No active dining session found. Please join a table dining session first.' },
         { status: 403 }

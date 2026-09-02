@@ -10,6 +10,7 @@ import { TableGroupModal } from '@/components/modals/TableGroupModal'
 import { PrintQrModal } from '@/components/modals/PrintQrModal'
 import { PrintBillModal } from '@/components/modals/PrintBillModal'
 import { EditBillModal } from '@/components/modals/EditBillModal'
+import { ConfirmPaymentModal } from '@/components/modals/ConfirmPaymentModal'
 import {
   UtensilsCrossed,
   Users,
@@ -22,6 +23,8 @@ import {
   Sliders,
   CheckCircle,
   AlertCircle,
+  ShieldCheck,
+  CheckCircle2,
 } from 'lucide-react'
 
 export default function StaffPage() {
@@ -39,6 +42,7 @@ export default function StaffPage() {
   const [printBillSession, setPrintBillSession] = useState<any | null>(null)
   const [editBillSessionId, setEditBillSessionId] = useState<string | null>(null)
   const [editBillData, setEditBillData] = useState<any | null>(null)
+  const [confirmPaymentSession, setConfirmPaymentSession] = useState<any | null>(null)
 
   const fetchData = async () => {
     setLoading(true)
@@ -123,7 +127,7 @@ export default function StaffPage() {
   return (
     <AppShell
       title="Staff Floor Operations & Billing Portal"
-      subtitle="Live table map, table grouping, order management & server-side bill calculation"
+      subtitle="Live table map, table grouping, order management, server-side billing & payment confirmation"
       role="STAFF"
       userName="Floor Staff Operator"
     >
@@ -358,7 +362,7 @@ export default function StaffPage() {
               <div>
                 <CardTitle>Staff Billing Operations ({billingSessions.length} Active Sessions)</CardTitle>
                 <p className="text-xs text-[#6B6F76] mt-0.5">
-                  Generate, edit, and print official invoices for sessions where all orders are SERVED
+                  Generate, edit, print invoices, and confirm payment to finalize sessions and release tables
                 </p>
               </div>
               <Button size="sm" variant="secondary" onClick={fetchData} disabled={loading}>
@@ -510,7 +514,7 @@ export default function StaffPage() {
                               </Button>
                               <Button
                                 size="sm"
-                                variant="primary"
+                                variant="secondary"
                                 onClick={() => {
                                   setPrintBillSession({
                                     ...session,
@@ -521,6 +525,19 @@ export default function StaffPage() {
                                 <Printer className="w-3.5 h-3.5" />
                                 <span>Print Bill</span>
                               </Button>
+                              <button
+                                onClick={() => {
+                                  setConfirmPaymentSession({
+                                    ...session,
+                                    bill,
+                                  })
+                                }}
+                                disabled={!isReady}
+                                className="px-3.5 py-1.5 rounded-xl bg-[#2E9B72] hover:bg-[#25825F] disabled:opacity-50 text-white font-extrabold text-xs transition-all shadow-xs flex items-center space-x-1.5 cursor-pointer"
+                              >
+                                <ShieldCheck className="w-4 h-4" />
+                                <span>Confirm Payment</span>
+                              </button>
                             </div>
                           </div>
                         ) : (
@@ -585,6 +602,14 @@ export default function StaffPage() {
         }}
         sessionId={editBillSessionId}
         billData={editBillData}
+        onSuccess={fetchData}
+      />
+
+      <ConfirmPaymentModal
+        isOpen={Boolean(confirmPaymentSession)}
+        onClose={() => setConfirmPaymentSession(null)}
+        sessionData={confirmPaymentSession}
+        billData={confirmPaymentSession?.bill}
         onSuccess={fetchData}
       />
     </AppShell>

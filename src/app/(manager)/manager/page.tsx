@@ -13,6 +13,7 @@ import { CategoryModal } from '@/components/modals/CategoryModal'
 import { MenuItemModal } from '@/components/modals/MenuItemModal'
 import { PrintBillModal } from '@/components/modals/PrintBillModal'
 import { EditBillModal } from '@/components/modals/EditBillModal'
+import { ConfirmPaymentModal } from '@/components/modals/ConfirmPaymentModal'
 import {
   DollarSign,
   TrendingUp,
@@ -33,6 +34,7 @@ import {
   Sliders,
   CheckCircle,
   AlertCircle,
+  ShieldCheck,
 } from 'lucide-react'
 
 export default function ManagerPage() {
@@ -57,6 +59,7 @@ export default function ManagerPage() {
   const [printBillSession, setPrintBillSession] = useState<any | null>(null)
   const [editBillSessionId, setEditBillSessionId] = useState<string | null>(null)
   const [editBillData, setEditBillData] = useState<any | null>(null)
+  const [confirmPaymentSession, setConfirmPaymentSession] = useState<any | null>(null)
 
   // Edit settings state
   const [phone, setPhone] = useState('')
@@ -610,7 +613,7 @@ export default function ManagerPage() {
               <div>
                 <CardTitle>Manager Billing Portal ({billingSessions.length} Active Sessions)</CardTitle>
                 <p className="text-xs text-[#6B6F76] mt-0.5">
-                  Oversee server-side bill calculations, adjustments, and invoice generation
+                  Oversee server-side bill calculations, adjustments, invoice printing & payment confirmation
                 </p>
               </div>
               <Button size="sm" variant="secondary" onClick={fetchData} disabled={loading}>
@@ -759,7 +762,7 @@ export default function ManagerPage() {
                               </Button>
                               <Button
                                 size="sm"
-                                variant="primary"
+                                variant="secondary"
                                 onClick={() => {
                                   setPrintBillSession({
                                     ...session,
@@ -770,6 +773,19 @@ export default function ManagerPage() {
                                 <Printer className="w-3.5 h-3.5" />
                                 <span>Print Bill</span>
                               </Button>
+                              <button
+                                onClick={() => {
+                                  setConfirmPaymentSession({
+                                    ...session,
+                                    bill,
+                                  })
+                                }}
+                                disabled={!isReady}
+                                className="px-3.5 py-1.5 rounded-xl bg-[#2E9B72] hover:bg-[#25825F] disabled:opacity-50 text-white font-extrabold text-xs transition-all shadow-xs flex items-center space-x-1.5 cursor-pointer"
+                              >
+                                <ShieldCheck className="w-4 h-4" />
+                                <span>Confirm Payment</span>
+                              </button>
                             </div>
                           </div>
                         ) : (
@@ -979,6 +995,14 @@ export default function ManagerPage() {
         }}
         sessionId={editBillSessionId}
         billData={editBillData}
+        onSuccess={fetchData}
+      />
+
+      <ConfirmPaymentModal
+        isOpen={Boolean(confirmPaymentSession)}
+        onClose={() => setConfirmPaymentSession(null)}
+        sessionData={confirmPaymentSession}
+        billData={confirmPaymentSession?.bill}
         onSuccess={fetchData}
       />
     </AppShell>

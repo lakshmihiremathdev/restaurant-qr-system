@@ -347,7 +347,7 @@ model PaymentConfirmation {
   restaurantId String
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
-  billId String
+  billId String @unique
   bill   Bill   @relation(fields: [billId], references: [id], onDelete: Cascade)
 
   confirmedByUserId String

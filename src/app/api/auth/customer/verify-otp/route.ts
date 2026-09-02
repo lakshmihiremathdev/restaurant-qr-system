@@ -4,10 +4,16 @@ import { signSessionToken, setSessionCookie } from '@/lib/auth/jwt'
 import prisma from '@/lib/prisma'
 import { z } from 'zod'
 
-const VerifyOtpSchema = z.object({
-  phone: z.string().min(8).max(16),
-  code: z.string().length(6, 'OTP must be 6 digits'),
-})
+const VerifyOtpSchema = z
+  .object({
+    phone: z.string().min(8, 'Phone number must be at least 8 digits').max(16, 'Phone number must not exceed 16 characters'),
+    code: z.string().length(6, 'OTP must be 6 digits').optional(),
+    otp: z.string().length(6, 'OTP must be 6 digits').optional(),
+  })
+  .refine((data) => Boolean(data.code || data.otp), {
+    message: 'OTP code is required',
+    path: ['code'],
+  })
 
 export async function POST(request: Request) {
   try {
@@ -15,14 +21,19 @@ export async function POST(request: Request) {
     const validation = VerifyOtpSchema.safeParse(body)
 
     if (!validation.success) {
-      return NextResponse.json({ error: 'Invalid input parameters' }, { status: 400 })
+      return NextResponse.json(
+        { success: false, error: 'Invalid input parameters', details: validation.error.flatten() },
+        { status: 400 }
+      )
     }
 
-    const { phone, code } = validation.data
+    const { phone } = validation.data
+    const code = (validation.data.code || validation.data.otp)!
+
     const result = await verifyOtp(phone, code)
 
     if (!result.success) {
-      return NextResponse.json({ error: result.message }, { status: 400 })
+      return NextResponse.json({ success: false, error: result.message }, { status: 400 })
     }
 
     // Find or create Customer user
@@ -63,6 +74,7 @@ export async function POST(request: Request) {
     await setSessionCookie(response, token)
     return response
   } catch (error: any) {
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
+    console.error('Error in POST /api/auth/customer/verify-otp:', error)
+    return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 })
   }
 }

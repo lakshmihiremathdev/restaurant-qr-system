@@ -125,6 +125,13 @@ export async function PATCH(
       )
     }
 
+    if (existingBill.status === 'CLOSED') {
+      return NextResponse.json(
+        { success: false, error: 'Bill has already been finalized and paid. Further adjustments are no longer permitted.' },
+        { status: 400 }
+      )
+    }
+
     const body = await req.json()
     const validation = updateBillSchema.safeParse(body)
     if (!validation.success) {
